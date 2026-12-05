@@ -14,10 +14,11 @@
 ## Table of Contents
 
 - [Key Features](#key-features)
+- [Precompiled Downloads](#precompiled-downloads)
 - [Architecture](#architecture)
 - [Prerequisites](#prerequisites)
 - [Build and Automated Tests](#build-and-automated-tests)
-- [Usage](#usage)
+- [Usage (GUI and CLI)](#usage-gui-and-cli)
 - [Protocol Support and Limitations](#protocol-support-and-limitations)
 - [Troubleshooting](#troubleshooting)
 - [License](#license)
@@ -28,9 +29,15 @@
 
 - **Zero APK / Zero Root Required on Android:** Uses native `adb reverse` port forwarding paired with Android's built-in `settings global http_proxy` or local SOCKS5-aware clients.
 - **Dual-Protocol Proxy Engine on One Port:** Automatically inspects the first client byte (`0x05` vs ASCII HTTP method) and serves both **SOCKS5 (RFC 1928 NO-AUTH `CONNECT`)** and **HTTP/HTTPS (`CONNECT` tunneling + HTTP forward request rewriting)** concurrently on `127.0.0.1:<port>`.
-- **Single Native Binary:** Written in C++17 with pure Win32 threads, `WSAPoll`, non-blocking sockets, and Win32 `CreateProcessA` pipe execution (no `system()`, no external C++ libraries).
-- **Safe State Snapshot & Automatic Restore:** Captures the phone's baseline `global http_proxy` before enabling tethering and cleanly restores both the live `ConnectivityService` cache (`:0`) and the database setting (`delete` or original value) on `Ctrl+C` or `--restore`.
+- **Native Desktop GUI + CLI:** Includes both a standalone Win32 GUI (`UsbReverseTetherGUI.exe` with device selector, live traffic counters, and session logs) and a scriptable console binary (`UsbReverseTether.exe`).
+- **Standalone Static Binaries:** Compiled with `-static` (MinGW-w64) / `/MT` (MSVC) so `UsbReverseTetherGUI.exe` and `UsbReverseTether.exe` depend only on standard Windows OS DLLs (`KERNEL32`, `USER32`, `GDI32`, `COMCTL32`, `WS2_32`).
 - **Dual-Compiler Verified:** Builds cleanly with zero warnings under both **MinGW-w64 (`g++ -std=c++17 -Wall -Wextra -Werror -pedantic`)** and **MSVC (`cl /std:c++17 /W4 /WX`)**.
+
+---
+
+## Precompiled Downloads
+
+Ready-to-run Windows x64 binaries (`UsbReverseTetherGUI.exe` and `UsbReverseTether.exe`) with SHA-256 checksums are published on the [GitHub Releases](https://github.com/ngdtin979/WinUSB-ReverseTether/releases) page. Download, extract, connect your Android phone with USB Debugging enabled, and double-click `UsbReverseTetherGUI.exe`.
 
 ---
 
@@ -65,7 +72,7 @@
 
 ## Build and Automated Tests
 
-Compile both `bin/UsbReverseTether.exe` and `bin/test_reverse_tether.exe`, then run unit and loopback integration tests:
+Compile `bin/UsbReverseTether.exe`, `bin/UsbReverseTetherGUI.exe`, and `bin/test_reverse_tether.exe`, then run unit and loopback integration tests:
 
 ```powershell
 python build.py
@@ -92,7 +99,17 @@ End-to-end live USB tests were also verified on physical hardware (OPPO CPH2339,
 
 ---
 
-## Usage
+## Usage (GUI and CLI)
+
+### GUI Mode
+
+Launch `.\bin\UsbReverseTetherGUI.exe` (or the downloaded release executable):
+1. Select your Android device in the **Device** dropdown (click **Refresh** if plugged in after launch).
+2. Keep port `18080` (or choose another port) and verify **Set Android global http_proxy** is checked.
+3. Click **Start Sharing** to open the USB tunnel and view live connection and byte counters.
+4. Click **Stop Sharing** (or close the window) to stop and automatically restore the phone's original `http_proxy`. Use **Restore Phone** anytime to clear leftover proxy/reverse state.
+
+### CLI Mode
 
 Start reverse tethering (defaults to port `18080` and sets Android `global http_proxy`):
 

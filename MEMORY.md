@@ -9,12 +9,13 @@
 - `include/adb_bridge.hpp`, `src/adb_bridge.cpp`: Thuc thi `adb.exe` qua `CreateProcessA` + pipe an danh, phan giai serial thiet bi, thiet lap/go `adb reverse`, chup snapshot va khoi phuc `global http_proxy`.
 - `include/tunnel_server.hpp`, `src/tunnel_server.cpp`: Server TCP da luong tren `127.0.0.1`, tu nhan dien byte dau `0x05` (SOCKS5) hoac HTTP/HTTPS va chuyen tiep 2 chieu qua `WSAPoll`.
 - `src/main.cpp`: Giao dien dong lenh (`--port`, `--serial`, `--adb`, `--no-global-proxy`, `--status`, `--restore`), bat `SetConsoleCtrlHandler` de don dep an toan khi dung.
+- `src/gui_main.cpp`: Giao dien Win32 thuan (`UsbReverseTetherGUI.exe`), chup/khoi phuc trang thai proxy khi Stop/WM_CLOSE, luu `GuiApplicationState *` qua `GWLP_USERDATA`.
 - `tests/test_reverse_tether.cpp`: Kiem thu unit cho parser/ADB helper va kiem thu tich hop loopback Winsock2.
-- `build.py`, `.github/workflows/ci.yml`: Script bien dich va CI tren `windows-latest` cho ca `g++` (MinGW-w64) va `cl` (MSVC).
+- `build.py`, `.github/workflows/ci.yml`: Script bien dich tinh (`-static` / `/MT`) ra `bin/UsbReverseTether.exe`, `bin/UsbReverseTetherGUI.exe`, `bin/test_reverse_tether.exe` va CI tren `windows-latest` cho `g++` va `cl`.
 
 ## 3. Lenh Build, Kiem thu & Trien khai
-- Bien dich va chay toan bo test: `python build.py` (hoac `py build.py --compiler g++`, `python build.py --compiler cl`).
-- Tieu chi PASS: khong canh bao duoi `-Wall -Wextra -Werror -pedantic` / `/W4 /WX`, chay `bin/test_reverse_tether.exe` in ra `ALL_TESTS_PASSED` voi exit code `0`.
+- Bien dich va chay toan bo test: `python build.py` (tao `bin/UsbReverseTether.exe`, `bin/UsbReverseTetherGUI.exe`, `bin/test_reverse_tether.exe`).
+- Tieu chi PASS: khong canh bao duoi `-Wall -Wextra -Werror -pedantic` / `/W4 /WX`, khong phu thuoc runtime DLL ngoai OS (`objdump -p`), `test_reverse_tether.exe` in `ALL_TESTS_PASSED`, cua so GUI mo va dong thoat ma `0`.
 - Kiem thu thuc te qua USB: khoi dong `bin/UsbReverseTether.exe --port 18080 --serial <serial>`, gui request HTTP Forward, HTTP `CONNECT` va SOCKS5 IPv4 tu dien thoai qua `127.0.0.1:18080`, sau do chay `--restore` va xac minh `http_proxy` ve `null`.
 
 ## 4. Hop dong Ky thuat & Bat bien
@@ -29,5 +30,5 @@
 - **Bien dich tren host thieu MSVC C++ workload:** Host chi co VS2019 khong kem C++ tools va C-Free GCC 3.4.5, nen da cai `w64devkit` (`g++ 16.2.0`) vao `C:\tools\w64devkit\bin` va cau hinh CI kiem chung song song ca MinGW va MSVC.
 
 ## 6. Trang thai Hien tai & Dau viec Mo
-- Hoan thien core C++17, test unit/loopback va kiem thu thuc te qua cap USB tren Android 12.
-- Chuan bi day ma nguon len GitHub (`ngdtin979/WinUSB-ReverseTether`) va xac minh GitHub Actions (`build-mingw` + `build-msvc`).
+- Hoan thien core C++17, Win32 GUI (`UsbReverseTetherGUI.exe`), test unit/loopback va kiem thu USB thuc te tren Android 12.
+- Day ban cap nhat GUI len GitHub (`ngdtin979/WinUSB-ReverseTether`), xac minh CI (`MinGW-w64` + `MSVC`) va phat hanh GitHub Release `v1.0.0` kem tep `.exe` bien dich san.

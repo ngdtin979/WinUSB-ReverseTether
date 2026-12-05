@@ -14,10 +14,11 @@
 ## Muc luc
 
 - [Tinh nang chinh](#tinh-nang-chinh)
+- [Tai ban bien dich san](#tai-ban-bien-dich-san)
 - [Kien truc hoat dong](#kien-truc-hoat-dong)
 - [Yeu cau he thong](#yeu-cau-he-thong)
 - [Bien dich va Kiem thu tu dong](#bien-dich-va-kiem-thu-tu-dong)
-- [Huong dan su dung](#huong-dan-su-dung)
+- [Huong dan su dung (GUI va CLI)](#huong-dan-su-dung-gui-va-cli)
 - [Pham vi giao thuc va Gioi han](#pham-vi-giao-thuc-va-gioi-han)
 - [Xu ly su co](#xu-ly-su-co)
 - [Giay phep](#giay-phep)
@@ -28,9 +29,15 @@
 
 - **Khong can Root, khong can APK tren Android:** Dung `adb reverse` ket hop thiet lap `settings global http_proxy` co san cua he thong Android.
 - **Ho tro song song HTTP/HTTPS CONNECT va SOCKS5 tren cung 1 cong:** Tu dong nhan dien byte dau tien cua ket noi (`0x05` la SOCKS5 RFC 1928, nguoc lai la HTTP Forward / HTTPS `CONNECT`) tren `127.0.0.1:<port>`.
-- **Thuc thi thuan Win32 / Winsock2:** Khong dung thu vien C++ ben ngoai, khong goi `system()`, su dung `WSAPoll`, socket non-blocking va `CreateProcessA` voi anonymous pipe an toan.
-- **Chup trang thai goc va Tu dong khoi phuc:** Luu lai gia tri `global http_proxy` truoc khi chay; khi bam `Ctrl+C` hoac dung `--restore`, chuong trinh dat `:0` de xoa cache `ConnectivityService` roi xoa/khoi phuc setting ve trang thai ban dau va go quy tac `adb reverse`.
+- **Co ca giao dien Win32 GUI va CLI:** Gom ung dung cua so `UsbReverseTetherGUI.exe` (chon thiet bi, thong ke luu luong theo thoi gian thuc, nhat ky hoat dong) va ban dong lenh `UsbReverseTether.exe`.
+- **Bien dich tinh chay ngay khong can DLL ngoai:** Lien ket tinh voi `-static` (MinGW-w64) / `/MT` (MSVC), chi dung DLL he thong Windows co san (`KERNEL32`, `USER32`, `GDI32`, `COMCTL32`, `WS2_32`).
 - **Tuong thich ca MinGW-w64 va MSVC:** Bien dich sach khong canh bao duoi `-std=c++17 -Wall -Wextra -Werror -pedantic` (`g++`) va `/std:c++17 /W4 /WX` (`cl.exe`).
+
+---
+
+## Tai ban bien dich san
+
+Tai truc tiep hai tep thuc thi Windows x64 (`UsbReverseTetherGUI.exe` va `UsbReverseTether.exe`) kem ma kiem tra SHA-256 tai muc [GitHub Releases](https://github.com/ngdtin979/WinUSB-ReverseTether/releases). Giai nen, cam cap USB da bat Go loi USB va mo `UsbReverseTetherGUI.exe` de dung ngay.
 
 ---
 
@@ -65,7 +72,7 @@
 
 ## Bien dich va Kiem thu tu dong
 
-Chay lenh sau tai thu muc goc du an de bien dich `bin/UsbReverseTether.exe`, `bin/test_reverse_tether.exe` va chay toan bo kiem thu unit + loopback:
+Chay lenh sau tai thu muc goc du an de bien dich `bin/UsbReverseTether.exe`, `bin/UsbReverseTetherGUI.exe`, `bin/test_reverse_tether.exe` va chay toan bo kiem thu unit + loopback:
 
 ```powershell
 python build.py
@@ -85,7 +92,17 @@ Da kiem chung thanh cong ca test unit/loopback (`testProtocolParsers`, `testLoop
 
 ---
 
-## Huong dan su dung
+## Huong dan su dung (GUI va CLI)
+
+### Che do Giao dien (GUI)
+
+Mo `.\bin\UsbReverseTetherGUI.exe` (hoac tep tai tu GitHub Releases):
+1. Chon dien thoai trong danh sach **Device** (bam **Refresh** neu moi cam cap).
+2. Giu cong mac dinh `18080` (hoac doi cong khac) va de tick **Set Android global http_proxy**.
+3. Bam **Start Sharing** de mo tunnel USB va theo doi so ket noi, dung luong truyen tai truc tiep.
+4. Bam **Stop Sharing** (hoac dong cua so) de dung va tu dong khoi phuc `http_proxy` ban dau cho dien thoai. Nut **Restore Phone** giup don dep nhanh neu rut cap dot ngot.
+
+### Che do Dong lenh (CLI)
 
 Bat chia se mang qua cap USB (mac dinh mo cong `18080` va tu dong gan `global http_proxy` tren dien thoai):
 

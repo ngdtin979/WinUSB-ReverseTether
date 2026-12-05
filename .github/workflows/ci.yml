@@ -19,6 +19,12 @@ jobs:
           python-version: '3.x'
       - name: Compile and run tests with g++
         run: python build.py --compiler g++
+      - name: Verify MinGW binaries exist
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "bin\UsbReverseTether.exe") -or -not (Test-Path "bin\UsbReverseTetherGUI.exe")) {
+            throw "Missing compiled binaries"
+          }
 
   build-msvc:
     name: Build and Test (MSVC)
@@ -34,3 +40,9 @@ jobs:
         uses: ilammy/msvc-dev-cmd@v1
       - name: Compile and run tests with cl
         run: python build.py --compiler cl
+      - name: Verify MSVC binaries exist
+        shell: pwsh
+        run: |
+          if (-not (Test-Path "bin\UsbReverseTether.exe") -or -not (Test-Path "bin\UsbReverseTetherGUI.exe")) {
+            throw "Missing compiled binaries"
+          }

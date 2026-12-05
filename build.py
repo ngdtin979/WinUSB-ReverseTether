@@ -32,23 +32,20 @@ def run_command(command):
     completed = subprocess.run(command, cwd=REPO_DIR)
     if completed.returncode != 0:
         sys.exit(completed.returncode)
-def compile_target(compiler_kind, compiler_path, source_files, output_exe):
+def compile_target(compiler_kind, compiler_path, target_name, source_files, output_exe, gui_subsystem=False):
     include_dir = os.path.join(REPO_DIR, "include")
     if compiler_kind == "g++":
-        command = [
-            compiler_path,
-            "-std=c++17",
-            "-O2",
-            "-Wall",
-            "-Wextra",
-            "-Werror",
-            "-pedantic",
-            "-I" + include_dir,
-        ] + source_files + ["-o", output_exe, "-lws2_32"]
+        libraries = ["-lws2_32", "-luser32", "-lgdi32", "-lcomctl32"] if gui_subsystem else ["-lws2_32"]
+        flags = ["-std=c++17", "-O2", "-Wall", "-Wextra", "-Werror", "-pedantic", "-static"]
+        if gui_subsystem:
+            flags.append("-mwindows")
+        command = [compiler_path] + flags + ["-I" + include_dir] + source_files + ["-o", output_exe] + libraries
         run_command(command)
     else:
-        object_dir = os.path.join(REPO_DIR, "build")
+        object_dir = os.path.join(REPO_DIR, "build", target_name)
         os.makedirs(object_dir, exist_ok=True)
+        libraries = ["ws2_32.lib", "user32.lib", "gdi32.lib", "comctl32.lib"] if gui_subsystem else ["ws2_32.lib"]
+        linker_flags = ["/link", "/SUBSYSTEM:WINDOWS"] + libraries if gui_subsystem else ["/link"] + libraries
         command = [
             compiler_path,
             "/nologo",
@@ -57,10 +54,11 @@ def compile_target(compiler_kind, compiler_path, source_files, output_exe):
             "/W4",
             "/WX",
             "/EHsc",
+            "/MT",
             "/D_CRT_SECURE_NO_WARNINGS",
             "/I" + include_dir,
             "/Fo" + object_dir + "\\",
-        ] + source_files + ["/Fe:" + output_exe, "ws2_32.lib"]
+        ] + source_files + ["/Fe:" + output_exe] + linker_flags
         run_command(command)
 def main():
     parser = argparse.ArgumentParser(description="Build and test WinUSB-ReverseTether")
@@ -75,10 +73,12 @@ def main():
         os.path.join(REPO_DIR, "src", "adb_bridge.cpp"),
         os.path.join(REPO_DIR, "src", "tunnel_server.cpp"),
     ]
-    app_exe = os.path.join(BIN_DIR, "UsbReverseTether.exe")
+    cli_exe = os.path.join(BIN_DIR, "UsbReverseTether.exe")
+    gui_exe = os.path.join(BIN_DIR, "UsbReverseTetherGUI.exe")
     test_exe = os.path.join(BIN_DIR, "test_reverse_tether.exe")
-    compile_target(compiler_kind, compiler_path, core_sources + [os.path.join(REPO_DIR, "src", "main.cpp")], app_exe)
-    compile_target(compiler_kind, compiler_path, core_sources + [os.path.join(REPO_DIR, "tests", "test_reverse_tether.cpp")], test_exe)
+    compile_target(compiler_kind, compiler_path, "cli", core_sources + [os.path.join(REPO_DIR, "src", "main.cpp")], cli_exe, False)
+    compile_target(compiler_kind, compiler_path, "gui", core_sources + [os.path.join(REPO_DIR, "src", "gui_main.cpp")], gui_exe, True)
+    compile_target(compiler_kind, compiler_path, "tests", core_sources + [os.path.join(REPO_DIR, "tests", "test_reverse_tether.cpp")], test_exe, False)
     if not arguments.skip_tests:
         run_command([test_exe])
 if __name__ == "__main__":
