@@ -1,0 +1,36 @@
+name: Windows C++ Build and Test
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  build-mingw:
+    name: Build and Test (MinGW-w64)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Compile and run tests with g++
+        run: python build.py --compiler g++
+
+  build-msvc:
+    name: Build and Test (MSVC)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - name: Configure MSVC developer command prompt
+        uses: ilammy/msvc-dev-cmd@v1
+      - name: Compile and run tests with cl
+        run: python build.py --compiler cl
