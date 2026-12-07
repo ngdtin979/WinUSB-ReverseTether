@@ -30,6 +30,25 @@ std::string trimLine(const std::string &text)
     }
     return text.substr(startIndex, endIndex - startIndex);
 }
+bool isExistingRegularFile(const std::string &candidatePath)
+{
+    if (candidatePath.empty())
+    {
+        return false;
+    }
+    DWORD attributes = GetFileAttributesA(candidatePath.c_str());
+    return attributes != INVALID_FILE_ATTRIBUTES && (attributes & FILE_ATTRIBUTE_DIRECTORY) == 0;
+}
+std::string readEnvironmentVariableString(const char *variableName)
+{
+    char buffer[MAX_PATH];
+    DWORD copiedLength = GetEnvironmentVariableA(variableName, buffer, (DWORD)sizeof(buffer));
+    if (copiedLength == 0 || copiedLength >= (DWORD)sizeof(buffer))
+    {
+        return "";
+    }
+    return std::string(buffer, (size_t)copiedLength);
+}
 }
 std::string quoteWindowsArgument(const std::string &argument)
 {
@@ -102,10 +121,47 @@ std::string resolveAdbExecutablePath(const std::string &requestedPath)
     {
         return std::string(resolvedBuffer);
     }
-    DWORD attributes = GetFileAttributesA("C:\\tools\\scrcpy\\adb.exe");
-    if (attributes != INVALID_FILE_ATTRIBUTES)
+    char modulePath[MAX_PATH];
+    DWORD moduleLength = GetModuleFileNameA(nullptr, modulePath, (DWORD)sizeof(modulePath));
+    if (moduleLength > 0 && moduleLength < (DWORD)sizeof(modulePath))
     {
-        return "C:\\tools\\scrcpy\\adb.exe";
+        std::string executablePath(modulePath, (size_t)moduleLength);
+        size_t separatorIndex = executablePath.find_last_of("\\/");
+        if (separatorIndex != std::string::npos)
+        {
+            std::string siblingAdb = executablePath.substr(0, separatorIndex + 1) + "adb.exe";
+            if (isExistingRegularFile(siblingAdb))
+            {
+                return siblingAdb;
+            }
+        }
+    }
+    const char *sdkEnvironmentVariables[2] = {"ANDROID_HOME", "ANDROID_SDK_ROOT"};
+    for (size_t index = 0; index < 2; ++index)
+    {
+        std::string sdkRoot = readEnvironmentVariableString(sdkEnvironmentVariables[index]);
+        if (!sdkRoot.empty())
+        {
+            std::string candidatePath = sdkRoot + "\\platform-tools\\adb.exe";
+            if (isExistingRegularFile(candidatePath))
+            {
+                return candidatePath;
+            }
+        }
+    }
+    std::string localAppData = readEnvironmentVariableString("LOCALAPPDATA");
+    if (!localAppData.empty())
+    {
+        std::string defaultSdkAdb = localAppData + "\\Android\\Sdk\\platform-tools\\adb.exe";
+        if (isExistingRegularFile(defaultSdkAdb))
+        {
+            return defaultSdkAdb;
+        }
+    }
+    const std::string legacyFallback = "C:\\tools\\scrcpy\\adb.exe";
+    if (isExistingRegularFile(legacyFallback))
+    {
+        return legacyFallback;
     }
     return "adb.exe";
 }

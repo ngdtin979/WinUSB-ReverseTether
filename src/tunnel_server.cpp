@@ -111,6 +111,8 @@ bool connectTcpTarget(const std::string &targetHost, uint16_t targetPort, volati
         int connectResult = connect(candidateSocket, candidate->ai_addr, (int)candidate->ai_addrlen);
         if (connectResult == 0)
         {
+            BOOL noDelay = TRUE;
+            setsockopt(candidateSocket, IPPROTO_TCP, TCP_NODELAY, (const char *)&noDelay, (int)sizeof(noDelay));
             connectedSocket = candidateSocket;
             freeaddrinfo(resolvedList);
             return true;
@@ -123,6 +125,8 @@ bool connectTcpTarget(const std::string &targetHost, uint16_t targetPort, volati
                 int optionLength = (int)sizeof(socketError);
                 if (getsockopt(candidateSocket, SOL_SOCKET, SO_ERROR, (char *)&socketError, &optionLength) == 0 && socketError == 0)
                 {
+                    BOOL noDelay = TRUE;
+                    setsockopt(candidateSocket, IPPROTO_TCP, TCP_NODELAY, (const char *)&noDelay, (int)sizeof(noDelay));
                     connectedSocket = candidateSocket;
                     freeaddrinfo(resolvedList);
                     return true;
@@ -238,8 +242,11 @@ bool TunnelServer::start(uint16_t listenPort, std::string &errorMessage)
 void TunnelServer::requestStop()
 {
     InterlockedExchange(&stopRequested, 1);
-    SOCKET socketToClose = listenSocket;
+    SOCKET socketToClose = INVALID_SOCKET;
+    EnterCriticalSection(&workerHandlesLock);
+    socketToClose = listenSocket;
     listenSocket = INVALID_SOCKET;
+    LeaveCriticalSection(&workerHandlesLock);
     if (socketToClose != INVALID_SOCKET)
     {
         closesocket(socketToClose);
@@ -333,7 +340,10 @@ void TunnelServer::runAcceptLoop()
 {
     while (InterlockedCompareExchange(&stopRequested, 0, 0) == 0)
     {
-        SOCKET currentListenSocket = listenSocket;
+        SOCKET currentListenSocket = INVALID_SOCKET;
+        EnterCriticalSection(&workerHandlesLock);
+        currentListenSocket = listenSocket;
+        LeaveCriticalSection(&workerHandlesLock);
         if (currentListenSocket == INVALID_SOCKET)
         {
             break;
@@ -481,11 +491,50 @@ void TunnelServer::handleSocksFiveConnection(SOCKET clientSocket, const std::str
     size_t consumedBytes = 0;
     while (!parseSocksFiveConnectFrame((const uint8_t *)connectBuffer.data(), connectBuffer.size(), connectRequest, consumedBytes))
     {
-        if (connectBuffer.size() >= 4 && ((uint8_t)connectBuffer[0] != 0x05 || (uint8_t)connectBuffer[1] != 0x01 || (uint8_t)connectBuffer[2] != 0x00))
+        if (connectBuffer.size() >= 4)
         {
-            const uint8_t unsupportedCommandReply[10] = {0x05, 0x07, 0x00, 0x01, 0, 0, 0, 0, 0, 0};
-            sendAllBytes(clientSocket, (const char *)unsupportedCommandReply, sizeof(unsupportedCommandReply), false);
-            return;
+            if ((uint8_t)connectBuffer[0] != 0x05 || (uint8_t)connectBuffer[1] != 0x01 || (uint8_t)connectBuffer[2] != 0x00)
+            {
+                const uint8_t unsupportedCommandReply[10] = {0x05, 0x07, 0x00, 0x01, 0, 0, 0, 0, 0, 0};
+                sendAllBytes(clientSocket, (const char *)unsupportedCommandReply, sizeof(unsupportedCommandReply), false);
+                return;
+            }
+            uint8_t addressType = (uint8_t)connectBuffer[3];
+            size_t expectedFrameLength = 0;
+            if (addressType == 0x01)
+            {
+                expectedFrameLength = 10;
+            }
+            else if (addressType == 0x04)
+            {
+                expectedFrameLength = 22;
+            }
+            else if (addressType == 0x03)
+            {
+                if (connectBuffer.size() >= 5)
+                {
+                    size_t domainLength = (size_t)(uint8_t)connectBuffer[4];
+                    if (domainLength == 0)
+                    {
+                        const uint8_t failureReply[10] = {0x05, 0x01, 0x00, 0x01, 0, 0, 0, 0, 0, 0};
+                        sendAllBytes(clientSocket, (const char *)failureReply, sizeof(failureReply), false);
+                        return;
+                    }
+                    expectedFrameLength = 5 + domainLength + 2;
+                }
+            }
+            else
+            {
+                const uint8_t unsupportedAddressReply[10] = {0x05, 0x08, 0x00, 0x01, 0, 0, 0, 0, 0, 0};
+                sendAllBytes(clientSocket, (const char *)unsupportedAddressReply, sizeof(unsupportedAddressReply), false);
+                return;
+            }
+            if (expectedFrameLength > 0 && connectBuffer.size() >= expectedFrameLength)
+            {
+                const uint8_t failureReply[10] = {0x05, 0x01, 0x00, 0x01, 0, 0, 0, 0, 0, 0};
+                sendAllBytes(clientSocket, (const char *)failureReply, sizeof(failureReply), false);
+                return;
+            }
         }
         if (connectBuffer.size() >= 512)
         {

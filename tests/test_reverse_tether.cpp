@@ -170,6 +170,10 @@ void testProtocolParsers()
     assertCondition(forwardRequest.rewrittenRequest.find("GET /api/ping?ok=1 HTTP/1.1\r\n") == 0, "Forward origin URI rewrite");
     assertCondition(forwardRequest.rewrittenRequest.find("Proxy-Connection") == std::string::npos, "Forward strips Proxy-Connection");
     assertCondition(forwardRequest.rewrittenRequest.find("Connection: close\r\n") != std::string::npos, "Forward adds Connection: close");
+    reverse_tether::HttpProxyRequest queryOnlyRequest;
+    assertCondition(reverse_tether::parseHttpProxyRequest("GET http://example.com?check=1 HTTP/1.1\r\nHost: example.com\r\n\r\n", "", queryOnlyRequest), "parseHttpProxyRequest query-only URI");
+    assertCondition(queryOnlyRequest.targetHost == "example.com" && queryOnlyRequest.targetPort == 80, "Query-only target host/port");
+    assertCondition(queryOnlyRequest.rewrittenRequest.find("GET /?check=1 HTTP/1.1\r\n") == 0, "Query-only origin URI rewrite");
     const uint8_t socksIpv4Frame[10] = {0x05, 0x01, 0x00, 0x01, 127, 0, 0, 1, 0x1F, 0x90};
     reverse_tether::SocksFiveConnectRequest socksRequest;
     size_t consumedBytes = 0;
@@ -178,6 +182,15 @@ void testProtocolParsers()
     const uint8_t socksDomainFrame[16] = {0x05, 0x01, 0x00, 0x03, 9, 'l', 'o', 'c', 'a', 'l', 'h', 'o', 's', 't', 0x01, 0xBB};
     assertCondition(reverse_tether::parseSocksFiveConnectFrame(socksDomainFrame, sizeof(socksDomainFrame), socksRequest, consumedBytes), "parseSocksFiveConnectFrame domain");
     assertCondition(socksRequest.targetHost == "localhost" && socksRequest.targetPort == 443 && consumedBytes == 16, "SOCKS5 domain values");
+    const uint8_t socksIpv6Frame[22] = {0x05, 0x01, 0x00, 0x04, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0x01, 0xBB};
+    assertCondition(reverse_tether::parseSocksFiveConnectFrame(socksIpv6Frame, sizeof(socksIpv6Frame), socksRequest, consumedBytes), "parseSocksFiveConnectFrame IPv6");
+    assertCondition(socksRequest.targetHost == "0000:0000:0000:0000:0000:0000:0000:0001" && socksRequest.targetPort == 443 && consumedBytes == 22, "SOCKS5 IPv6 values");
+    const uint8_t socksUnsupportedAtypFrame[10] = {0x05, 0x01, 0x00, 0x09, 0, 0, 0, 0, 0x00, 0x50};
+    assertCondition(!reverse_tether::parseSocksFiveConnectFrame(socksUnsupportedAtypFrame, sizeof(socksUnsupportedAtypFrame), socksRequest, consumedBytes), "parseSocksFiveConnectFrame rejects unsupported ATYP");
+    const uint8_t socksZeroPortFrame[10] = {0x05, 0x01, 0x00, 0x01, 127, 0, 0, 1, 0x00, 0x00};
+    assertCondition(!reverse_tether::parseSocksFiveConnectFrame(socksZeroPortFrame, sizeof(socksZeroPortFrame), socksRequest, consumedBytes), "parseSocksFiveConnectFrame rejects zero port");
+    const uint8_t socksEmptyDomainFrame[7] = {0x05, 0x01, 0x00, 0x03, 0x00, 0x00, 0x50};
+    assertCondition(!reverse_tether::parseSocksFiveConnectFrame(socksEmptyDomainFrame, sizeof(socksEmptyDomainFrame), socksRequest, consumedBytes), "parseSocksFiveConnectFrame rejects empty domain");
     std::vector<reverse_tether::AdbDeviceEntry> devices = reverse_tether::parseAdbDevicesOutput("List of devices attached\nSERIAL1\tdevice\nSERIAL2\tunauthorized\n");
     assertCondition(devices.size() == 2 && devices[0].serial == "SERIAL1" && devices[0].state == "device" && devices[1].state == "unauthorized", "parseAdbDevicesOutput");
     assertCondition(reverse_tether::quoteWindowsArgument("plain_arg") == "plain_arg", "quoteWindowsArgument plain");
@@ -264,6 +277,24 @@ void testLoopbackTunnelIntegration()
         std::string echoed = receiveAllUntilClose(clientSocket);
         closesocket(clientSocket);
         assertCondition(echoed == payload, "SOCKS5 domain echoed payload");
+    }
+    {
+        SOCKET clientSocket = connectLoopbackClient(tunnelPort);
+        assertCondition(clientSocket != INVALID_SOCKET, "connect SOCKS5 unsupported ATYP client");
+        const uint8_t greeting[3] = {0x05, 0x01, 0x00};
+        assertCondition(send(clientSocket, (const char *)greeting, 3, 0) == 3, "send SOCKS5 unsupported ATYP greeting");
+        uint8_t greetingReply[2] = {0, 0};
+        assertCondition(recv(clientSocket, (char *)greetingReply, 2, 0) == 2 && greetingReply[1] == 0x00, "SOCKS5 unsupported ATYP greeting reply");
+        const uint8_t invalidAddressFrame[10] = {0x05, 0x01, 0x00, 0x09, 0x00, 0x00, 0x00, 0x00, 0x00, 0x50};
+        ULONGLONG startTick = GetTickCount64();
+        assertCondition(send(clientSocket, (const char *)invalidAddressFrame, sizeof(invalidAddressFrame), 0) == (int)sizeof(invalidAddressFrame), "send SOCKS5 unsupported ATYP frame");
+        uint8_t errorReply[10];
+        std::memset(errorReply, 0, sizeof(errorReply));
+        int replyBytes = recv(clientSocket, (char *)errorReply, (int)sizeof(errorReply), 0);
+        ULONGLONG elapsedMilliseconds = GetTickCount64() - startTick;
+        closesocket(clientSocket);
+        assertCondition(replyBytes == 10 && errorReply[0] == 0x05 && errorReply[1] == 0x08, "SOCKS5 unsupported ATYP returns 0x08");
+        assertCondition(elapsedMilliseconds < 3000, "SOCKS5 unsupported ATYP responds immediately without timeout");
     }
     tunnelServer.requestStop();
     tunnelServer.waitForStop();
