@@ -5,6 +5,7 @@ on:
     branches: [ main, master ]
   pull_request:
     branches: [ main, master ]
+  workflow_dispatch:
 
 jobs:
   build-mingw:
@@ -12,37 +13,75 @@ jobs:
     runs-on: windows-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.x'
       - name: Compile and run tests with g++
         run: python build.py --compiler g++
-      - name: Verify MinGW binaries exist
+      - name: Verify MinGW binaries and static linking
         shell: pwsh
         run: |
-          if (-not (Test-Path "bin\UsbReverseTether.exe") -or -not (Test-Path "bin\UsbReverseTetherGUI.exe")) {
-            throw "Missing compiled binaries"
+          foreach ($exe in @("bin\UsbReverseTether.exe", "bin\UsbReverseTetherGUI.exe", "bin\test_reverse_tether.exe")) {
+            if (-not (Test-Path $exe)) {
+              throw "Missing compiled binary: $exe"
+            }
           }
+          foreach ($exe in @("bin\UsbReverseTether.exe", "bin\UsbReverseTetherGUI.exe")) {
+            $deps = & objdump -p $exe | Select-String "DLL Name:"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $deps | ForEach-Object { Write-Host "$exe -> $($_.Line.Trim())" }
+            if ($deps -match "libstdc\+\+|libgcc|libwinpthread") {
+              throw "Unexpected MinGW runtime DLL dependency in $exe"
+            }
+          }
+      - name: Upload MinGW build artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: winusb-reversetether-mingw
+          path: |
+            bin/UsbReverseTether.exe
+            bin/UsbReverseTetherGUI.exe
+            bin/test_reverse_tether.exe
+          if-no-files-found: error
 
   build-msvc:
     name: Build and Test (MSVC)
     runs-on: windows-latest
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: '3.x'
       - name: Configure MSVC developer command prompt
         uses: ilammy/msvc-dev-cmd@v1
       - name: Compile and run tests with cl
         run: python build.py --compiler cl
-      - name: Verify MSVC binaries exist
+      - name: Verify MSVC binaries and static CRT
         shell: pwsh
         run: |
-          if (-not (Test-Path "bin\UsbReverseTether.exe") -or -not (Test-Path "bin\UsbReverseTetherGUI.exe")) {
-            throw "Missing compiled binaries"
+          foreach ($exe in @("bin\UsbReverseTether.exe", "bin\UsbReverseTetherGUI.exe", "bin\test_reverse_tether.exe")) {
+            if (-not (Test-Path $exe)) {
+              throw "Missing compiled binary: $exe"
+            }
           }
+          foreach ($exe in @("bin\UsbReverseTether.exe", "bin\UsbReverseTetherGUI.exe")) {
+            $deps = & dumpbin /nologo /dependents $exe | Select-String "\.dll"
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            $deps | ForEach-Object { Write-Host "$exe -> $($_.Line.Trim())" }
+            if ($deps -match "VCRUNTIME|MSVCP|ucrtbased") {
+              throw "Unexpected MSVC runtime DLL dependency in $exe"
+            }
+          }
+      - name: Upload MSVC build artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: winusb-reversetether-msvc
+          path: |
+            bin/UsbReverseTether.exe
+            bin/UsbReverseTetherGUI.exe
+            bin/test_reverse_tether.exe
+          if-no-files-found: error

@@ -11,7 +11,7 @@
 - `src/main.cpp`: Giao dien dong lenh (`--port`, `--serial`, `--adb`, `--no-global-proxy`, `--status`, `--restore`), bat `SetConsoleCtrlHandler` de don dep an toan khi dung.
 - `src/gui_main.cpp`: Giao dien Win32 thuan (`UsbReverseTetherGUI.exe`), chup/khoi phuc trang thai proxy khi Stop/WM_CLOSE, luu `GuiApplicationState *` qua `GWLP_USERDATA`.
 - `tests/test_reverse_tether.cpp`: Kiem thu unit cho parser/ADB helper va kiem thu tich hop loopback Winsock2.
-- `build.py`, `.github/workflows/ci.yml`: Script bien dich tinh (`-static` / `/MT`) ra `bin/UsbReverseTether.exe`, `bin/UsbReverseTetherGUI.exe`, `bin/test_reverse_tether.exe` va CI tren `windows-latest` cho `g++` va `cl`.
+- `build.py`, `.github/workflows/ci.yml`: Script bien dich tinh (`-static` / `/MT`) ra `bin/UsbReverseTether.exe`, `bin/UsbReverseTetherGUI.exe`, `bin/test_reverse_tether.exe` va CI (`push`, `pull_request`, `workflow_dispatch`) tren `windows-latest` cho `g++` va `cl`, kiem tra phu thuoc DLL tinh (`objdump -p`/`dumpbin`) va upload artifact.
 
 ## 3. Lenh Build, Kiem thu & Trien khai
 - Bien dich va chay toan bo test: `python build.py` (tao `bin/UsbReverseTether.exe`, `bin/UsbReverseTetherGUI.exe`, `bin/test_reverse_tether.exe`).
